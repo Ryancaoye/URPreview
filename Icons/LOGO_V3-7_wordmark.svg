@@ -1,0 +1,20 @@
+<svg viewBox="0 0 360 100" xmlns="http://www.w3.org/2000/svg">
+  <!-- URPreview Logo + Wordmark · V3-7 -->
+  <!-- 短饱满眼 x12/88 Q±42 · 瞳r16 · 立方体10 -->
+  <defs>
+    <mask id="m">
+      <rect width="360" height="100" fill="white"/>
+      <circle cx="50" cy="50" r="16" fill="black"/>
+    </mask>
+  </defs>
+  <!-- 眼形图标 -->
+  <path d="M 12 50 Q 50 8, 88 50 Q 50 92, 12 50 Z" fill="currentColor" mask="url(#m)"/>
+  <g transform="translate(50,50)">
+    <polygon points="0,-10 9,-5 0,0 -9,-5" fill="currentColor"/>
+    <polygon points="0,0 9,-5 9,5 0,10" fill="currentColor" opacity="0.65"/>
+    <polygon points="0,0 -9,-5 -9,5 0,10" fill="currentColor" opacity="0.4"/>
+  </g>
+  <!-- 文字 -->
+  <text x="108" y="58" fill="currentColor" font-family="Inter, -apple-system, Helvetica, Arial, sans-serif" font-weight="600" font-size="32" letter-spacing="1">UR</text>
+  <text x="159" y="58" fill="currentColor" font-family="Inter, -apple-system, Helvetica, Arial, sans-serif" font-weight="300" font-size="32" letter-spacing="1">Preview</text>
+</svg>
