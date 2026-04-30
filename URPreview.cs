@@ -27,17 +27,22 @@ public static class URPreview
     const int    REF_W          = 1920;
     const int    REF_H          = 1080;
     const int    BATCH_PER_TICK = 1;   // 姣忔 delayCall 娓叉煋鍑犱釜锛堥檷浣庡崟甯у帇鍔涳級
-    const float  ICON_MIN_SIZE  = 32f; // Project 绐楀彛鍥炬爣灏忎簬姝ゅ昂瀵告椂涓嶈鐩?    const double REPAINT_CD     = 0.3; // RepaintProjectWindow 鍐峰嵈绉掓暟锛堥槻杩炵画 repaint 椋庢毚锛?    const double FILE_CHECK_CD  = 5.0; // 鏂囦欢鏃堕棿鎴虫鏌ュ喎鍗寸鏁帮紙鍚屼竴 guid 涓嶅弽澶嶆煡纾佺洏锛?
+    const float  ICON_MIN_SIZE  = 32f; // Project 绐楀彛鍥炬爣灏忎簬姝ゅ昂瀵告椂涓嶈鐩?
+    const double REPAINT_CD     = 0.3; // RepaintProjectWindow 鍐峰嵈绉掓暟锛堥槻杩炵画 repaint 椋庢毚锛
+    const double FILE_CHECK_CD  = 5.0; // 鏂囦欢鏃堕棿鎴虫鏌ュ喎鍗寸鏁帮紙鍚屼竴 guid 涓嶅弽澶嶆煡纾佺洏锛?
     // 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ 鐘舵€?鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
     static bool  _enabled;
     static bool  _thumbEnabled;
     static readonly Dictionary<string, Texture2D> _cache = new Dictionary<string, Texture2D>();        // guid 鈫?texture
     static readonly Dictionary<string, long>      _cacheTime = new Dictionary<string, long>();          // guid 鈫?cachedFileTime
     static readonly HashSet<string>               _pendingQueue = new HashSet<string>();                // 寰呮覆鏌?guid
-    static readonly HashSet<string>               _rendering = new HashSet<string>();                   // 姝ｅ湪娓叉煋锛堥槻閲嶅叆锛?    static readonly HashSet<string>               _notUI = new HashSet<string>();                       // 闈?UI Prefab锛岃烦杩?    static readonly Dictionary<string, double>    _lastFileCheck = new Dictionary<string, double>();    // guid 鈫?涓婃妫€鏌ユ枃浠舵椂闂存埑鐨?EditorTime
+    static readonly HashSet<string>               _rendering = new HashSet<string>();                   // 正在渲染（防重入）    // 姝ｅ湪娓叉煋锛堥槻閲嶅叆锛?
+static readonly HashSet<string>               _notUI = new HashSet<string>();                       // 闈?UI Prefab锛岃烦杩
+    static readonly Dictionary<string, double>    _lastFileCheck = new Dictionary<string, double>();    // guid 鈫?涓婃妫€鏌ユ枃浠舵椂闂存埑鐨?EditorTime
     static bool _tickScheduled;
     static double _lastRepaintTime;
-    static Texture2D _texBg;    // 鐢ㄤ簬鐩栦綇鍘熷鍥炬爣鐨勮儗鏅汗鐞?    static Texture2D _texBadge; // Prefab 瑙掓爣绾圭悊
+    static Texture2D _texBg;    // 鐢ㄤ簬鐩栦綇鍘熷鍥炬爣鐨勮儗鏅汗鐞
+    static Texture2D _texBadge; // Prefab 瑙掓爣绾圭悊
 
     // 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ 鍒濆鍖?鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
     static URPreview()
@@ -109,7 +114,8 @@ public static class URPreview
     {
         if (!_enabled) return;
 
-        // 鍙鐞?icon 瑙嗗浘锛坮ect 瓒冲澶ф椂鎵嶆槸 icon锛?        if (selectionRect.height < ICON_MIN_SIZE) return;
+        // 鍙鐞?icon 瑙嗗浘锛坮ect 瓒冲澶ф椂鎵嶆槸 icon锛
+        if (selectionRect.height < ICON_MIN_SIZE) return;
 
         // 蹇€熸鏌ワ細鏄惁涓?.prefab
         string path = AssetDatabase.GUIDToAssetPath(guid);
@@ -167,7 +173,8 @@ public static class URPreview
 
         // 瑙掓爣瀹藉害 = 鍥炬爣鍖哄煙鐨?30%锛岄檺鍒跺湪 20~48px
         float badgeW = Mathf.Clamp(iconAreaRect.width * 0.30f, 20f, 48f);
-        // 鎸夊浘鐗囧師濮嬫瘮渚嬭绠楅珮搴?        float aspect = (float)_texBadge.width / _texBadge.height;
+        // 鎸夊浘鐗囧師濮嬫瘮渚嬭绠楅珮搴
+        float aspect = (float)_texBadge.width / _texBadge.height;
         float badgeH = badgeW / aspect;
         float margin = Mathf.Max(2f, iconAreaRect.width * 0.03f);
 
@@ -183,7 +190,8 @@ public static class URPreview
     }
 
     /// <summary>
-    /// 纭繚瑙掓爣璧勬簮瀛樺湪锛堜紭鍏堝姞杞借嚜瀹氫箟鍥炬爣锛?    /// </summary>
+    /// 纭繚瑙掓爣璧勬簮瀛樺湪锛堜紭鍏堝姞杞借嚜瀹氫箟鍥炬爣锛
+    /// </summary>
     static void EnsureBadge()
     {
         if (_texBadge != null) return;
@@ -203,7 +211,8 @@ public static class URPreview
     /// </summary>
     static Texture2D LoadBadgeIcon(string fileName)
     {
-        // 鍊欓€夎矾寰勶細Assets/Editor/Icons/ 鍜屽閮ㄦ彃浠剁洰褰?        string[] candidates = new string[]
+        // 鍊欓€夎矾寰勶細Assets/Editor/Icons/ 鍜屽閮ㄦ彃浠剁洰褰
+        string[] candidates = new string[]
         {
             "Assets/Editor/Icons/URPreview/" + fileName,
             "Assets/Editor/Icons/" + fileName,
@@ -215,15 +224,18 @@ public static class URPreview
             if (tex != null) return tex;
         }
 
-        // 浠庡閮ㄨ矾寰勭洿鎺ュ姞杞斤紙涓嶈蛋 AssetDatabase锛?        string externalPath = @"D:\鎻掍欢\URPreview\Icons\" + fileName;
+        // 浠庡閮ㄨ矾寰勭洿鎺ュ姞杞斤紙涓嶈蛋 AssetDatabase锛
+        string externalPath = @"D:\鎻掍欢\URPreview\Icons\" + fileName;
         if (File.Exists(externalPath))
         {
             try
             {
                 byte[] data = File.ReadAllBytes(externalPath);
-                var tex = new Texture2D(2, 2, TextureFormat.RGBA32, true); // mipmap=true 缂╁皬鏇存竻鏅?                if (tex.LoadImage(data))
+                var tex = new Texture2D(2, 2, TextureFormat.RGBA32, true); // mipmap=true 缂╁皬鏇存竻鏅
+                if (tex.LoadImage(data))
                 {
-                    tex.filterMode = FilterMode.Trilinear; // 缂╁皬鏃朵笁绾挎€ц繃婊わ紝鏇存竻鏅?                    tex.hideFlags = HideFlags.HideAndDontSave;
+                    tex.filterMode = FilterMode.Trilinear; // 缂╁皬鏃朵笁绾挎€ц繃婊わ紝鏇存竻鏅
+                    tex.hideFlags = HideFlags.HideAndDontSave;
                     return tex;
                 }
                 UnityEngine.Object.DestroyImmediate(tex);
@@ -279,7 +291,8 @@ public static class URPreview
     }
 
     /// <summary>
-    /// 鑾峰彇鍥炬爣鍖哄煙锛堟鏂瑰舰锛屽幓鎺夊簳閮ㄦ枃浠跺悕锛夌敤浜庤儗鏅伄鎸?    /// </summary>
+    /// 鑾峰彇鍥炬爣鍖哄煙锛堟鏂瑰舰锛屽幓鎺夊簳閮ㄦ枃浠跺悕锛夌敤浜庤儗鏅伄鎸
+    /// </summary>
     static Rect GetIconAreaRect(Rect selectionRect)
     {
         float labelH = 16f;
@@ -299,7 +312,8 @@ public static class URPreview
             if (_lastFileCheck.TryGetValue(guid, out double lastChk) && (now - lastChk) < FILE_CHECK_CD)
                 return tex;
 
-            // 鍐峰嵈鍒版湡锛岄噸鏂版牎楠屾枃浠舵椂闂?            long fileTime = GetFileTime(path);
+            // 鍐峰嵈鍒版湡锛岄噸鏂版牎楠屾枃浠舵椂闂
+            long fileTime = GetFileTime(path);
             _lastFileCheck[guid] = now;
             if (_cacheTime.TryGetValue(guid, out var ct) && ct == fileTime)
                 return tex;
@@ -414,7 +428,8 @@ public static class URPreview
             }
         }
 
-        // 杩樻湁鍓╀綑 鈫?缁х画鎺?        if (_pendingQueue.Count > 0)
+        // 杩樻湁鍓╀綑 鈫?缁х画鎺
+        if (_pendingQueue.Count > 0)
             ScheduleTick();
 
         // 闄愭祦鍒锋柊锛氬喎鍗存湡鍐呬笉閲嶅 Repaint
@@ -443,7 +458,8 @@ public static class URPreview
     }
 
     /// <summary>
-    /// 鍒ゆ柇鏄惁涓?UI Prefab锛堟牴鑺傜偣鎴栧瓙鑺傜偣鏈?RectTransform锛?    /// </summary>
+    /// 鍒ゆ柇鏄惁涓?UI Prefab锛堟牴鑺傜偣鎴栧瓙鑺傜偣鏈?RectTransform锛
+    /// </summary>
     static bool IsUIPrefab(GameObject prefab)
     {
         return prefab.GetComponent<RectTransform>() != null
@@ -451,7 +467,8 @@ public static class URPreview
     }
 
     /// <summary>
-    /// 鍒ゆ柇 RectTransform 鏄惁涓哄洓瑙掓媺浼革紙stretch-stretch锛?    /// anchors: min=(0,0) max=(1,1) 璇存槑鏄叏灞忛€傞厤
+    /// 鍒ゆ柇 RectTransform 鏄惁涓哄洓瑙掓媺浼革紙stretch-stretch锛
+    /// anchors: min=(0,0) max=(1,1) 璇存槑鏄叏灞忛€傞厤
     /// </summary>
     static bool IsStretchAnchors(RectTransform rt)
     {
@@ -484,13 +501,15 @@ public static class URPreview
                 designH = REF_H;
             }
 
-            // 娓叉煋鐢ㄤ腑鍒嗚鲸鐜?RT锛堢缉鐣ュ浘鐢ㄩ€旓紝涓婇檺 1024 瓒冲锛?            int renderW = Mathf.Min(Mathf.RoundToInt(designW), 1024);
+            // 娓叉煋鐢ㄤ腑鍒嗚鲸鐜?RT锛堢缉鐣ュ浘鐢ㄩ€旓紝涓婇檺 1024 瓒冲锛
+            int renderW = Mathf.Min(Mathf.RoundToInt(designW), 1024);
             int renderH = Mathf.Min(Mathf.RoundToInt(designH), 1024);
             // 淇濇寔姣斾緥
             if (designW > 1024) { renderW = 1024; renderH = Mathf.Max(2, Mathf.RoundToInt(1024 * designH / designW)); }
             if (renderH > 1024) { renderH = 1024; renderW = Mathf.Max(2, Mathf.RoundToInt(1024 * designW / designH)); }
 
-            // 缂╃暐鍥惧儚绱狅紙鏈€闀胯竟 = THUMB_MAX锛?            int thumbW, thumbH;
+            // 缂╃暐鍥惧儚绱狅紙鏈€闀胯竟 = THUMB_MAX锛
+            int thumbW, thumbH;
             if (designW >= designH)
             {
                 thumbW = THUMB_MAX;
@@ -515,7 +534,8 @@ public static class URPreview
             cam.scene = previewScene;
             cam.enabled = false;
 
-            // 鍏堢粦瀹?RT锛岃 Canvas 甯冨眬鎸夎繖涓垎杈ㄧ巼绠?            var rt = new RenderTexture(renderW, renderH, 24, RenderTextureFormat.ARGB32);
+            // 鍏堢粦瀹?RT锛岃 Canvas 甯冨眬鎸夎繖涓垎杈ㄧ巼绠
+            var rt = new RenderTexture(renderW, renderH, 24, RenderTextureFormat.ARGB32);
             rt.antiAliasing = 2;  // 缂╃暐鍥?2x AA 澶熺敤
             rt.Create();
             cam.targetTexture = rt;
@@ -585,7 +605,8 @@ public static class URPreview
             thumbRT.Release();
             UnityEngine.Object.DestroyImmediate(thumbRT);
 
-            // 淇濆瓨鍒扮鐩?            SaveThumbToDisk(guid, assetPath, tex);
+            // 淇濆瓨鍒扮鐩
+            SaveThumbToDisk(guid, assetPath, tex);
 
             // 鏇存柊鍐呭瓨缂撳瓨
             if (_cache.ContainsKey(guid) && _cache[guid] != null)
@@ -605,10 +626,12 @@ public static class URPreview
     }
 
     /// <summary>
-    /// 璁＄畻 UI 瀹炰緥鐨勪笘鐣岀┖闂村寘鍥寸洅锛堟墍鏈夋椿璺冪殑 RectTransform 鍥涜鍚堝苟锛?    /// </summary>
+    /// 璁＄畻 UI 瀹炰緥鐨勪笘鐣岀┖闂村寘鍥寸洅锛堟墍鏈夋椿璺冪殑 RectTransform 鍥涜鍚堝苟锛
+    /// </summary>
     static Bounds CalcUIBounds(GameObject root)
     {
-        var rects = root.GetComponentsInChildren<RectTransform>(false); // 鍙畻娲昏穬鐨?        if (rects.Length == 0)
+        var rects = root.GetComponentsInChildren<RectTransform>(false); // 鍙畻娲昏穬鐨
+        if (rects.Length == 0)
             return new Bounds(root.transform.position, Vector3.one * 100f);
 
         Vector3[] corners = new Vector3[4];
@@ -617,7 +640,8 @@ public static class URPreview
 
         foreach (var rt in rects)
         {
-            // 璺宠繃灏哄涓?0 鐨勶紙鍗犱綅鑺傜偣锛?            if (rt.rect.width < 1f && rt.rect.height < 1f) continue;
+            // 璺宠繃灏哄涓?0 鐨勶紙鍗犱綅鑺傜偣锛
+            if (rt.rect.width < 1f && rt.rect.height < 1f) continue;
 
             rt.GetWorldCorners(corners);
             foreach (var c in corners)
@@ -634,7 +658,8 @@ public static class URPreview
             }
         }
 
-        if (first) // 鍏ㄩ儴璺宠繃浜?            return new Bounds(root.transform.position, Vector3.one * 100f);
+        if (first) // 鍏ㄩ儴璺宠繃浜
+            return new Bounds(root.transform.position, Vector3.one * 100f);
 
         return bounds;
     }
@@ -647,17 +672,20 @@ public static class URPreview
         string cachePath = GetCachePath(guid);
         string metaPath = cachePath + ".meta.txt";
 
-        // 鍒犻櫎鏃ф枃浠?        TryDelete(cachePath);
+        // 鍒犻櫎鏃ф枃浠
+        TryDelete(cachePath);
         TryDelete(metaPath);
 
-        // 鍐欏叆鏂版枃浠?        byte[] pngData = tex.EncodeToPNG();
+        // 鍐欏叆鏂版枃浠
+        byte[] pngData = tex.EncodeToPNG();
         File.WriteAllBytes(cachePath, pngData);
         File.WriteAllText(metaPath, GetFileTime(assetPath).ToString());
     }
 
     // 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€ 鍏紑娓叉煋鏂规硶渚?Inspector 棰勮浣跨敤 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
     /// <summary>
-    /// 娓叉煋鎸囧畾 Prefab 鐨勯珮娓呴瑙堝浘锛堜笉璧扮紦瀛橈紝瀹炴椂鐢熸垚锛?    /// </summary>
+    /// 娓叉煋鎸囧畾 Prefab 鐨勯珮娓呴瑙堝浘锛堜笉璧扮紦瀛橈紝瀹炴椂鐢熸垚锛
+    /// </summary>
     public static Texture2D RenderHDPreview(GameObject prefab, int maxSize = 1024)
     {
         var previewScene = EditorSceneManager.NewPreviewScene();
@@ -680,12 +708,14 @@ public static class URPreview
                 designH = REF_H;
             }
 
-            // 娓叉煋 RT = 璁捐灏哄锛堜笂闄?2048锛?            int renderW = Mathf.Min(Mathf.RoundToInt(designW), 2048);
+            // 娓叉煋 RT = 璁捐灏哄锛堜笂闄?2048锛
+            int renderW = Mathf.Min(Mathf.RoundToInt(designW), 2048);
             int renderH = Mathf.Min(Mathf.RoundToInt(designH), 2048);
             if (designW > 2048) { renderW = 2048; renderH = Mathf.Max(2, Mathf.RoundToInt(2048 * designH / designW)); }
             if (renderH > 2048) { renderH = 2048; renderW = Mathf.Max(2, Mathf.RoundToInt(2048 * designW / designH)); }
 
-            // 杈撳嚭灏哄锛堟渶闀胯竟 = maxSize锛?            int outW, outH;
+            // 杈撳嚭灏哄锛堟渶闀胯竟 = maxSize锛
+            int outW, outH;
             if (designW >= designH)
             {
                 outW = maxSize;
@@ -852,7 +882,8 @@ public class URPreviewInspector : Editor
             }
         }
 
-        // 濡傛灉榛樿 editor 涔熸湁棰勮锛屼繚鐣?        EnsureDefaultEditor();
+        // 濡傛灉榛樿 editor 涔熸湁棰勮锛屼繚鐣
+        EnsureDefaultEditor();
         bool defaultHas = _defaultEditor != null && _defaultEditor.HasPreviewGUI();
         return _isUIPrefab || defaultHas;
     }
@@ -906,4 +937,3 @@ public class URPreviewInspector : Editor
         return new GUIContent("UI Preview");
     }
 }
-

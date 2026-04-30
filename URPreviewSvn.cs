@@ -128,20 +128,16 @@ public static class URPreviewSvn
 
         if (_cache.TryGetValue(assetPath, out var info) && info.state != State.None)
         {
-            // 有状态变化 → 画对应颜色
+            // 右上角统一角标，优先级：冲突 > 远端更新 > 本地修改 > 锁定
             if      ((info.state & State.Conflicted)   != 0) GUI.DrawTexture(sr, _txConflict, ScaleMode.ScaleToFit);
             else if ((info.state & State.RemoteUpdate) != 0) GUI.DrawTexture(sr, _txRemote,   ScaleMode.ScaleToFit);
             else if ((info.state & (State.Modified | State.Added)) != 0) GUI.DrawTexture(sr, _txMod, ScaleMode.ScaleToFit);
+            else if ((info.state & State.Locked)       != 0) GUI.DrawTexture(sr, _txLock, ScaleMode.ScaleToFit);
 
-            // 右下角 — 锁定
-            if ((info.state & State.Locked) != 0)
-            {
-                Rect lr = new Rect(iconArea.xMax - sz - m, iconArea.yMax - sz - m, sz, sz);
-                GUI.DrawTexture(lr, _txLock, ScaleMode.ScaleToFit);
-
-                if (!string.IsNullOrEmpty(info.lockOwner) && iconArea.Contains(Event.current.mousePosition))
-                    DrawLockTip(iconArea, info.lockOwner);
-            }
+            // 锁定 tooltip
+            if ((info.state & State.Locked) != 0 && !string.IsNullOrEmpty(info.lockOwner)
+                && iconArea.Contains(Event.current.mousePosition))
+                DrawLockTip(iconArea, info.lockOwner);
         }
         else if (_firstPollDone)
         {

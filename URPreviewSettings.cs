@@ -1,4 +1,4 @@
-﻿/*  URPreviewSettingsWindow  –  URPreview 控制面板
+﻿﻿﻿/*  URPreviewSettingsWindow  –  URPreview 控制面板
  *  打开方式：Tools/URVX/URPreview
  *  主页面：功能开关 + 角标图例
  *  设置页面：清除缓存 / 刷新 SVN / 打开缓存文件夹 / 检查更新 / 语言设置 / 关于
@@ -44,6 +44,10 @@ public class URPreviewSettingsWindow : EditorWindow
     static int _lang; // 0=中文 1=English
     const string PREF_LANG = "URPreview_Lang";
 
+    // ───── SVN 环境检测 ─────
+    static bool _svnChecked;
+    static bool _svnAvailable;
+
     public static void Open()
     {
         var w = GetWindow<URPreviewSettingsWindow>(false, "URPreview", true);
@@ -55,6 +59,7 @@ public class URPreviewSettingsWindow : EditorWindow
     {
         _lang = EditorPrefs.GetInt(PREF_LANG, 0);
         EditorApplication.update += TooltipTick;
+        CheckSvnAvailability();
     }
 
     void OnDisable()
@@ -421,6 +426,7 @@ public class URPreviewSettingsWindow : EditorWindow
         GUI.DrawTexture(ft, _tHdr);
 
         // 左侧：齿轮按钮（主页面）或 URPREVIEW 字样（设置页面）
+        float leftEdge;
         if (_page == Page.Main)
         {
             EnsureGearIcon();
@@ -444,17 +450,91 @@ public class URPreviewSettingsWindow : EditorWindow
                 GUI.Label(gearRect, "⚙");
                 GUI.color = prev;
             }
+            leftEdge = gearRect.xMax + 8;
         }
         else
         {
             Rect labelRect = new Rect(ft.x + 10, ft.y, 100, footerH);
             GUI.Label(labelRect, "URPREVIEW", _sDim);
+            leftEdge = labelRect.xMax + 4;
         }
 
         // 右侧：版本号
         Rect verRect = new Rect(ft.xMax - 80, ft.y, 70, footerH);
         GUI.Label(verRect, "v1.0.0", _sVer);
+
+        // 中间：SVN 状态提示
+        DrawSvnStatus(leftEdge, ft.y, verRect.x - leftEdge - 4, footerH);
     }
+
+    // ───── SVN 环境检测 ─────
+    static void CheckSvnAvailability()
+    {
+        if (_svnChecked) return;
+        _svnChecked = true;
+        try
+        {
+            var psi = new System.Diagnostics.ProcessStartInfo("svn", "--version --quiet")
+            {
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true
+            };
+            using (var p = System.Diagnostics.Process.Start(psi))
+            {
+                p.WaitForExit(3000);
+                _svnAvailable = p.ExitCode == 0;
+            }
+        }
+        catch { _svnAvailable = false; }
+    }
+
+    void DrawSvnStatus(float x, float y, float w, float h)
+    {
+        if (w < 40) return; // 窗口太窄就不画
+
+        if (_sSvnOk == null)
+        {
+            _sSvnOk = new GUIStyle(EditorStyles.label)
+            {
+                fontSize = 11, alignment = TextAnchor.MiddleLeft
+            };
+            _sSvnOk.normal.textColor = new Color32(0x4A, 0xFF, 0xD3, 0xFF); // 绿色
+
+            _sSvnErr = new GUIStyle(EditorStyles.label)
+            {
+                fontSize = 11, alignment = TextAnchor.MiddleLeft
+            };
+            _sSvnErr.normal.textColor = new Color32(0xFF, 0x6B, 0x6B, 0xFF); // 红色
+        }
+
+        Rect r = new Rect(x, y, w, h);
+
+        if (_svnAvailable)
+        {
+            GUI.Label(r, L("SVN 已连接 ✓", "SVN Connected ✓"), _sSvnOk);
+            EditorGUIUtility.AddCursorRect(r, MouseCursor.Link);
+            if (Event.current.type == EventType.MouseDown && r.Contains(Event.current.mousePosition))
+            {
+                Event.current.Use();
+                URPreviewSvnGuideWindow.Show();
+            }
+        }
+        else
+        {
+            GUI.Label(r, L("⚠ SVN 不可用", "⚠ SVN Unavailable"), _sSvnErr);
+            EditorGUIUtility.AddCursorRect(r, MouseCursor.Link);
+            if (Event.current.type == EventType.MouseDown && r.Contains(Event.current.mousePosition))
+            {
+                Event.current.Use();
+                URPreviewSvnGuideWindow.Show();
+            }
+        }
+    }
+
+    static GUIStyle _sSvnOk, _sSvnErr;
+
 
     // ───── 功能方法 ─────
     static void OpenCacheFolder()
@@ -754,5 +834,242 @@ public class URPreviewSettingsWindow : EditorWindow
                 else px[y * w + x] = clr;
             }
         t.SetPixels32(px); t.Apply(); return t;
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  SVN 安装教学弹窗（Banana Dark 风格）
+// ═══════════════════════════════════════════════════════════════
+public class URPreviewSvnGuideWindow : EditorWindow
+{
+    static Texture2D _texBg, _texCard, _texBtn, _texBtnHover;
+    static Texture2D _guideImg, _guideStep1, _guideStep3;
+    static GUIStyle _sTitle, _sBody, _sStep, _sBtn;
+    static Vector2 _scroll;
+    static int _lang;
+
+    public static void Show()
+    {
+        _lang = EditorPrefs.GetInt("URPreview_Lang", 0);
+        var w = GetWindow<URPreviewSvnGuideWindow>(true,
+            _lang == 0 ? "SVN 命令行工具安装&修改教程" : "SVN CLI Installation Guide", true);
+        w.minSize = new Vector2(480, 620);
+        w.maxSize = new Vector2(520, 800);
+    }
+
+    static string L(string zh, string en) => _lang == 0 ? zh : en;
+
+    static Texture2D LoadImg(string fileName)
+    {
+        string[] paths = {
+            @"D:\插件\URPreview\Icons\" + fileName,
+            "Assets/Editor/Icons/URPreview/" + fileName,
+        };
+        foreach (var p in paths)
+        {
+            if (System.IO.File.Exists(p))
+            {
+                try
+                {
+                    byte[] d = System.IO.File.ReadAllBytes(p);
+                    var t = new Texture2D(2, 2);
+                    if (t.LoadImage(d))
+                    {
+                        t.filterMode = FilterMode.Bilinear;
+                        t.hideFlags = HideFlags.HideAndDontSave;
+                        return t;
+                    }
+                    UnityEngine.Object.DestroyImmediate(t);
+                }
+                catch { }
+            }
+            else
+            {
+                var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(p);
+                if (tex != null) return tex;
+            }
+        }
+        return null;
+    }
+
+    void OnEnable()
+    {
+        _guideImg   = LoadImg("svn_setup_guide.png");
+        _guideStep1 = LoadImg("svn_guide_step1.png");
+        _guideStep3 = LoadImg("svn_guide_step3.png");
+    }
+
+    static void EnsureStyles()
+    {
+        if (_sTitle != null && _texBg != null) return;
+
+        _texBg   = MakeTex(new Color32(0x23, 0x23, 0x23, 0xFF));
+        _texCard = MakeTex(new Color32(0x2A, 0x2A, 0x2A, 0xFF));
+        _texBtn  = MakeRound(120, 30, 6, new Color32(0x3F, 0x3F, 0x3F, 0xFF));
+        _texBtnHover = MakeRound(120, 30, 6, new Color32(0x4D, 0x4D, 0x4D, 0xFF));
+
+        _sTitle = new GUIStyle(EditorStyles.label)
+        {
+            fontSize = 16, fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleCenter, wordWrap = true
+        };
+        _sTitle.normal.textColor = new Color32(0x4A, 0xFF, 0xD3, 0xFF);
+
+        _sBody = new GUIStyle(EditorStyles.label)
+        {
+            fontSize = 12, wordWrap = true, richText = true,
+            padding = new RectOffset(4, 4, 2, 2)
+        };
+        _sBody.normal.textColor = new Color32(0xCC, 0xCC, 0xCC, 0xFF);
+
+        _sStep = new GUIStyle(EditorStyles.label)
+        {
+            fontSize = 12, fontStyle = FontStyle.Bold, wordWrap = true,
+            padding = new RectOffset(4, 4, 2, 2)
+        };
+        _sStep.normal.textColor = new Color32(0xFF, 0xFF, 0xFF, 0xFF);
+
+        _sBtn = new GUIStyle(GUI.skin.button)
+        {
+            fontSize = 13, fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleCenter,
+            border = new RectOffset(6, 6, 6, 6),
+            padding = new RectOffset(20, 20, 6, 6)
+        };
+        _sBtn.normal.background = _texBtn;
+        _sBtn.hover.background = _texBtnHover;
+        _sBtn.active.background = _texBtn;
+        _sBtn.normal.textColor = new Color32(0x4A, 0xFF, 0xD3, 0xFF);
+        _sBtn.hover.textColor = new Color32(0xFF, 0xFF, 0xFF, 0xFF);
+    }
+
+    static void DrawImage(Texture2D img, float contentW)
+    {
+        if (img == null) return;
+        float imgW = contentW - 8;
+        float aspect = (float)img.height / img.width;
+        float imgH = imgW * aspect;
+        Rect imgRect = EditorGUILayout.GetControlRect(false, imgH);
+        imgRect.x += 4;
+        imgRect.width = imgW;
+        GUI.DrawTexture(imgRect, img, ScaleMode.ScaleToFit);
+        GUILayout.Space(8);
+    }
+
+    void OnGUI()
+    {
+        EnsureStyles();
+        GUI.DrawTexture(new Rect(0, 0, position.width, position.height), _texBg);
+
+        float pad = 16f;
+        float contentW = position.width - pad * 2;
+
+        _scroll = GUILayout.BeginScrollView(_scroll);
+        GUILayout.Space(16);
+
+        // 标题
+        GUILayout.Label(L("SVN 命令行工具安装&修改教程", "SVN CLI Installation & Modification Guide"), _sTitle);
+        GUILayout.Space(12);
+
+        // 说明
+        GUILayout.BeginHorizontal(); GUILayout.Space(pad);
+        GUILayout.BeginVertical();
+
+        GUILayout.Label(L(
+            "URPreview 的 SVN 角标功能需要 <b>svn.exe</b> 命令行工具。\n请按照以下步骤安装&修改：",
+            "URPreview SVN badge requires <b>svn.exe</b> CLI tool.\nFollow these steps to install or modify:"), _sBody);
+        GUILayout.Space(8);
+
+        // 步骤 1
+        GUILayout.Label(L(
+            "步骤 1：找到 TortoiseSVN 安装包（.msi 文件）",
+            "Step 1: Find the TortoiseSVN installer (.msi)"), _sStep);
+        GUILayout.Label(L(
+            "如果还没安装 TortoiseSVN，请先下载安装。\n如果已经安装，可以依次打开 控制面板——程序——程序和功能——SVN",
+            "If TortoiseSVN is not installed yet, download and install it first.\nIf already installed, open Control Panel → Programs → Programs and Features → SVN"), _sBody);
+        GUILayout.Space(4);
+        DrawImage(_guideStep1, contentW);
+
+        // 步骤 2
+        GUILayout.Label(L(
+            "步骤 2：点击右键，选择更改",
+            "Step 2: Right-click and select Change"), _sStep);
+        GUILayout.Space(6);
+
+        // 步骤 3
+        GUILayout.Label(L(
+            "步骤 3：点击 Next，到此界面时选择 Modify",
+            "Step 3: Click Next, then select Modify at this screen"), _sStep);
+        DrawImage(_guideStep3, contentW);
+        GUILayout.Label(L(
+            "展开 command line client tools\n选择 \"Will be installed on local hard drive\"（如下图）",
+            "Expand 'command line client tools'\nSelect \"Will be installed on local hard drive\" (see below)"), _sBody);
+        GUILayout.Space(4);
+        DrawImage(_guideImg, contentW);
+
+        // 步骤 4
+        GUILayout.Label(L(
+            "步骤 4：点击 Next 完成安装",
+            "Step 4: Click Next to complete"), _sStep);
+        GUILayout.Space(6);
+
+        // 步骤 5
+        GUILayout.Label(L(
+            "步骤 5：重启 Unity",
+            "Step 5: Restart Unity"), _sStep);
+        GUILayout.Label(L(
+            "安装完成后需要重启 Unity，SVN 角标功能即可正常使用。",
+            "After installation, restart Unity for SVN badge to work."), _sBody);
+
+        GUILayout.Space(16);
+        GUILayout.EndVertical();
+        GUILayout.Space(pad);
+        GUILayout.EndHorizontal();
+
+        // 底部按钮
+        GUILayout.BeginHorizontal();
+        GUILayout.FlexibleSpace();
+        if (GUILayout.Button(L("知道了", "Got it"), _sBtn))
+            Close();
+        GUILayout.FlexibleSpace();
+        GUILayout.EndHorizontal();
+
+        GUILayout.Space(16);
+        GUILayout.EndScrollView();
+    }
+
+    static Texture2D MakeTex(Color32 c)
+    {
+        var t = new Texture2D(1, 1); t.SetPixel(0, 0, c); t.Apply();
+        t.hideFlags = HideFlags.HideAndDontSave; return t;
+    }
+
+    static Texture2D MakeRound(int w, int h, int r, Color32 c)
+    {
+        var t = new Texture2D(w, h, TextureFormat.RGBA32, false);
+        t.hideFlags = HideFlags.HideAndDontSave;
+        var px = new Color32[w * h];
+        var clr = new Color32(0, 0, 0, 0);
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                float d = CornerDist(x, y, w, h, r);
+                if (d <= 0) px[y * w + x] = c;
+                else if (d < 1f) px[y * w + x] = new Color32(c.r, c.g, c.b, (byte)(c.a * (1f - d)));
+                else px[y * w + x] = clr;
+            }
+        t.SetPixels32(px); t.Apply(); return t;
+    }
+
+    static float CornerDist(int x, int y, int w, int h, int r)
+    {
+        int cx, cy;
+        if (x < r && y < r) { cx = r; cy = r; }
+        else if (x >= w - r && y < r) { cx = w - r - 1; cy = r; }
+        else if (x < r && y >= h - r) { cx = r; cy = h - r - 1; }
+        else if (x >= w - r && y >= h - r) { cx = w - r - 1; cy = h - r - 1; }
+        else return -1f;
+        float dx = x - cx, dy = y - cy;
+        return Mathf.Sqrt(dx * dx + dy * dy) - r;
     }
 }
