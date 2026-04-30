@@ -487,11 +487,14 @@ static readonly HashSet<string>               _notUI = new HashSet<string>();   
             var rootRT = prefab.GetComponent<RectTransform>();
             float designW, designH;
             bool isStretch = rootRT != null && IsStretchAnchors(rootRT);
+            bool hasSuspiciousDim = false;
 
             if (rootRT != null && !isStretch)
             {
                 designW = Mathf.Abs(rootRT.sizeDelta.x);
                 designH = Mathf.Abs(rootRT.sizeDelta.y);
+                if ((Mathf.Abs(rootRT.sizeDelta.x) < 1f && Mathf.Abs(rootRT.sizeDelta.y) >= 1f) || (Mathf.Abs(rootRT.sizeDelta.y) < 1f && Mathf.Abs(rootRT.sizeDelta.x) >= 1f))
+                    hasSuspiciousDim = true;
                 if (designW < 1f) designW = REF_W;
                 if (designH < 1f) designH = REF_H;
             }
@@ -573,6 +576,28 @@ static readonly HashSet<string>               _notUI = new HashSet<string>();   
 
             instance.SetActive(true);
             Canvas.ForceUpdateCanvases();
+
+            // ─── 4.5. 尺寸异常修正：用实际 UI Bounds 反推真实缩略图比例 ───
+            if (hasSuspiciousDim && rootRT != null)
+            {
+                Bounds bounds = CalcUIBounds(instance);
+                float boundsW = Mathf.Abs(bounds.size.x);
+                float boundsH = Mathf.Abs(bounds.size.y);
+                if (boundsW > 1f && boundsH > 1f)
+                {
+                    float aspect = boundsW / Mathf.Max(boundsH, 0.01f);
+                    if (aspect >= 1f)
+                    {
+                        thumbW = THUMB_MAX;
+                        thumbH = Mathf.Max(8, Mathf.RoundToInt(THUMB_MAX / aspect));
+                    }
+                    else
+                    {
+                        thumbH = THUMB_MAX;
+                        thumbW = Mathf.Max(8, Mathf.RoundToInt(THUMB_MAX * aspect));
+                    }
+                }
+            }
 
             // 鈹€鈹€鈹€ 5. 娓叉煋鍒伴珮鍒嗚鲸鐜?RT 鈹€鈹€鈹€
             cam.Render();
@@ -694,11 +719,14 @@ static readonly HashSet<string>               _notUI = new HashSet<string>();   
             var rootRT = prefab.GetComponent<RectTransform>();
             float designW, designH;
             bool isStretch = rootRT != null && IsStretchAnchors(rootRT);
+            bool hasSuspiciousDim = false;
 
             if (rootRT != null && !isStretch)
             {
                 designW = Mathf.Abs(rootRT.sizeDelta.x);
                 designH = Mathf.Abs(rootRT.sizeDelta.y);
+                if ((Mathf.Abs(rootRT.sizeDelta.x) < 1f && Mathf.Abs(rootRT.sizeDelta.y) >= 1f) || (Mathf.Abs(rootRT.sizeDelta.y) < 1f && Mathf.Abs(rootRT.sizeDelta.x) >= 1f))
+                    hasSuspiciousDim = true;
                 if (designW < 1f) designW = REF_W;
                 if (designH < 1f) designH = REF_H;
             }
@@ -771,6 +799,28 @@ static readonly HashSet<string>               _notUI = new HashSet<string>();   
                 ps.gameObject.SetActive(false);
             instance.SetActive(true);
             Canvas.ForceUpdateCanvases();
+
+            // ─── 4.5. 尺寸异常修正：用实际 UI Bounds 反推真实输出比例 ───
+            if (hasSuspiciousDim && rootRT != null)
+            {
+                Bounds bounds = CalcUIBounds(instance);
+                float boundsW = Mathf.Abs(bounds.size.x);
+                float boundsH = Mathf.Abs(bounds.size.y);
+                if (boundsW > 1f && boundsH > 1f)
+                {
+                    float aspect = boundsW / Mathf.Max(boundsH, 0.01f);
+                    if (aspect >= 1f)
+                    {
+                        outW = maxSize;
+                        outH = Mathf.Max(8, Mathf.RoundToInt(maxSize / aspect));
+                    }
+                    else
+                    {
+                        outH = maxSize;
+                        outW = Mathf.Max(8, Mathf.RoundToInt(maxSize * aspect));
+                    }
+                }
+            }
 
             // Render
             cam.Render();
@@ -849,6 +899,16 @@ public class URPreviewInspector : Editor
             DestroyImmediate(_previewTex);
             _previewTex = null;
         }
+    }
+
+
+    protected override void OnHeaderGUI()
+    {
+        EnsureDefaultEditor();
+        if (_defaultEditor != null)
+            _defaultEditor.DrawHeader();
+        else
+            base.OnHeaderGUI();
     }
 
     public override void OnInspectorGUI()
